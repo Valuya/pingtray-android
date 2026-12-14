@@ -38,8 +38,8 @@ class Settings(context: Context) {
 
     /** pingtray on the laptop: where to send positions (OwnTracks format). */
     var laptopUrl: String
-        get() = prefs.getString("laptopUrl", "") ?: ""
-        set(v) = prefs.edit().putString("laptopUrl", v.trim()).apply()
+        get() = completeLaptopUrl(prefs.getString("laptopUrl", "") ?: "")
+        set(v) = prefs.edit().putString("laptopUrl", completeLaptopUrl(v)).apply()
     var laptopToken: String
         get() = prefs.getString("laptopToken", "") ?: ""
         set(v) = prefs.edit().putString("laptopToken", v.trim()).apply()
@@ -68,4 +68,21 @@ class Settings(context: Context) {
             }
         }.getOrDefault(DEFAULT_TARGETS)
     }
+}
+
+/**
+ * A full endpoint URL from what was typed: "pingtray.example.com" becomes
+ * "http://pingtray.example.com:18765/pub" (pingtray's default port and path).
+ */
+fun completeLaptopUrl(typed: String): String {
+    var u = typed.trim()
+    if (u.isEmpty()) return u
+    if (!u.contains("://")) u = "http://$u"
+    val afterScheme = u.substringAfter("://")
+    val hostPort = afterScheme.substringBefore('/')
+    val path = afterScheme.substring(hostPort.length)
+    // a port: "host:1234", or "[v6]:1234"
+    val hasPort = hostPort.substringAfterLast(']').contains(':')
+    val withPort = if (hasPort) hostPort else "$hostPort:18765"
+    return u.substringBefore("://") + "://" + withPort + path.ifEmpty { "/pub" }
 }

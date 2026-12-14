@@ -102,7 +102,7 @@ fun SettingsScreen() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(laptopUrl, { laptopUrl = it }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("http://ymajoros.local:18765/pub") }, singleLine = true, shape = field)
+                OutlinedTextField(laptopUrl, { laptopUrl = it }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("pingtray.example.com (port 18765 and /pub added)") }, singleLine = true, shape = field)
                 Text(
                     if (s.laptopToken.isBlank()) "No token yet: scan the QR code." else "Token set. ${ProbeService.lastUpload ?: ""}",
                     style = MaterialTheme.typography.labelSmall,

@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -134,12 +135,19 @@ class ProbeService : LifecycleService() {
                         }
                     }).toString()
                     val auth = Base64.encodeToString("pingtray:${s.laptopToken}".toByteArray(), Base64.NO_WRAP)
-                    val request = Request.Builder().url(s.laptopUrl)
-                        .header("Authorization", "Basic $auth")
-                        .post(body.toRequestBody("application/json".toMediaType()))
-                        .build()
-                    val ok = runCatching { http.newCall(request).execute().use { it.isSuccessful } }.getOrDefault(false)
-                    lastUpload = if (ok) "sent ${batch.size}" else "laptop not reachable"
+                    val url = s.laptopUrl.toHttpUrlOrNull()
+                    val ok = url != null && runCatching {
+                        val request = Request.Builder().url(url)
+                            .header("Authorization", "Basic $auth")
+                            .post(body.toRequestBody("application/json".toMediaType()))
+                            .build()
+                        http.newCall(request).execute().use { it.isSuccessful }
+                    }.getOrDefault(false)
+                    lastUpload = when {
+                        url == null -> "laptop URL not valid"
+                        ok -> "sent ${batch.size}"
+                        else -> "laptop not reachable"
+                    }
                     if (ok) {
                         app.db.markSent(batch.last().ts)
                         continue
