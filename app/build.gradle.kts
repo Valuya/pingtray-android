@@ -13,12 +13,26 @@ android {
         applicationId = "be.valuya.pingtray"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.1.0"
+    }
+
+    // release builds are signed when the key is given (CI secrets, or your own)
+    val keystore = System.getenv("PINGTRAY_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("PINGTRAY_KEYSTORE_PASSWORD")
+                keyAlias = "pingtray"
+                keyPassword = System.getenv("PINGTRAY_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
         }
     }

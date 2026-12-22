@@ -1,5 +1,8 @@
 package be.valuya.pingtray
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -67,6 +70,7 @@ fun SettingsScreen() {
                 },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
+            StartWithPhone()
         }
 
         Text("Destinations", style = MaterialTheme.typography.titleMedium)
@@ -127,6 +131,27 @@ fun SettingsScreen() {
         ) { Text("Save") }
         message?.let { Text(it, color = Palette.GOOD, style = MaterialTheme.typography.bodyMedium) }
     }
+}
+
+/** Android only lets the GPS start by itself after a restart with "Allow all the time". */
+@Composable
+private fun StartWithPhone() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(BootReceiver.canStartAlone(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    ListItem(
+        headlineContent = { Text("Start with the phone") },
+        supportingContent = {
+            Text(
+                if (allowed) "Measuring resumes by itself after a restart"
+                else "Needs location \"Allow all the time\". Otherwise a notification asks you to open the app after a restart."
+            )
+        },
+        trailingContent = {
+            if (!allowed) TextButton(onClick = { ask.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Allow") }
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    )
 }
 
 @Composable

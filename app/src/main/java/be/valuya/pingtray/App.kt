@@ -21,7 +21,7 @@ class App : Application() {
 }
 
 object BuildConfigLite {
-    const val VERSION = "0.1"
+    const val VERSION = "0.1.0"
 }
 
 val android.content.Context.app: App get() = applicationContext as App

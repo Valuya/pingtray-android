@@ -47,7 +47,15 @@ class ProbeService : LifecycleService() {
                 setShowBadge(false)
             }
         )
-        startForeground(NOTIFICATION, notification(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        try {
+            startForeground(NOTIFICATION, notification(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (e: SecurityException) {
+            // no location permission, or restarted by Android without "Allow all the time"
+            BootReceiver.askToOpen(this)
+            stopSelf()
+            return
+        }
+        nm.cancel(BootReceiver.NOTIFICATION)
         startLocation()
         val settings = app.settings
         for (t in settings.targets) {
@@ -136,16 +144,20 @@ class ProbeService : LifecycleService() {
                     }).toString()
                     val auth = Base64.encodeToString("pingtray:${s.laptopToken}".toByteArray(), Base64.NO_WRAP)
                     val url = s.laptopUrl.toHttpUrlOrNull()
-                    val ok = url != null && runCatching {
+                    val status = if (url == null) null else runCatching {
                         val request = Request.Builder().url(url)
                             .header("Authorization", "Basic $auth")
+                            .header("User-Agent", "pingtray-android/${BuildConfigLite.VERSION}")
                             .post(body.toRequestBody("application/json".toMediaType()))
                             .build()
-                        http.newCall(request).execute().use { it.isSuccessful }
-                    }.getOrDefault(false)
+                        http.newCall(request).execute().use { it.code }
+                    }.getOrNull()
+                    val ok = status in 200..299
                     lastUpload = when {
                         url == null -> "laptop URL not valid"
-                        ok -> "sent ${batch.size}"
+                        ok -> "Sent ${batch.size}"
+                        status == 401 -> "Token refused: scan the QR code again"
+                        status != null -> "laptop answered with error $status"
                         else -> "laptop not reachable"
                     }
                     if (ok) {
@@ -196,6 +208,10 @@ class ProbeService : LifecycleService() {
         @Volatile var lastUpload: String? = null
 
         fun start(context: Context) {
+            // Android kills an app whose location service starts without that permission
+            val located = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                .any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            if (!located) return
             context.startForegroundService(Intent(context, ProbeService::class.java))
         }
 
