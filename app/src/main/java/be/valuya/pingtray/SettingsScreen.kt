@@ -37,7 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+
+private const val PRIVACY_URL = "https://github.com/Valuya/pingtray-android/blob/main/PRIVACY.md"
 
 @Composable
 fun SettingsScreen() {
@@ -70,7 +73,8 @@ fun SettingsScreen() {
                 },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
-            StartWithPhone()
+            if (BootReceiver.canAskToStartAlone(context)) StartWithPhone()
+            SaveBattery()
         }
 
         Text("Destinations", style = MaterialTheme.typography.titleMedium)
@@ -130,7 +134,33 @@ fun SettingsScreen() {
             Modifier.fillMaxWidth(),
         ) { Text("Save") }
         message?.let { Text(it, color = Palette.GOOD, style = MaterialTheme.typography.bodyMedium) }
+        val browser = LocalUriHandler.current
+        TextButton(onClick = { browser.openUri(PRIVACY_URL) }) { Text("Privacy policy") }
     }
+}
+
+@Composable
+private fun SaveBattery() {
+    val context = LocalContext.current
+    val s = context.app.settings
+    var on by remember { mutableStateOf(s.saveBattery) }
+    ListItem(
+        headlineContent = { Text("Save battery") },
+        supportingContent = {
+            Text("With the screen off and not charging: a ping every 10 s, HTTP every minute. GPS off while the phone stays in one place.")
+        },
+        trailingContent = {
+            Switch(on, {
+                on = it
+                s.saveBattery = it
+                if (s.running) {
+                    ProbeService.stop(context)
+                    ProbeService.start(context)
+                }
+            })
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    )
 }
 
 /** Android only lets the GPS start by itself after a restart with "Allow all the time". */

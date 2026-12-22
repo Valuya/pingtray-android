@@ -11,7 +11,11 @@ import okhttp3.Response
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.security.KeyStore
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * A tiny real HTTP request: HEAD on a fresh connection, timed phase by
@@ -48,14 +52,31 @@ object HttpProbe {
         }
     }
 
+    /**
+     * Shared, because building a TLS context for every probe costs far more CPU than
+     * the probe. Sessions expire after 1 s, so that every probe still does the full
+     * TLS handshake, and no connection is kept.
+     */
+    private val base: OkHttpClient by lazy {
+        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            .apply { init(null as KeyStore?) }.trustManagers.first { it is X509TrustManager } as X509TrustManager
+        val tls = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(trust), null)
+            clientSessionContext.sessionTimeout = 1
+        }
+        OkHttpClient.Builder()
+            .sslSocketFactory(tls.socketFactory, trust)
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+            .followRedirects(false)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     /** Phases and HTTP status; null when the server could not be reached. */
     fun probe(url: String, timeoutMs: Int): Pair<Phases, Int>? {
         val timer = Timer()
-        val client = OkHttpClient.Builder()
-            .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+        val client = base.newBuilder()
             .callTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .followRedirects(false)
-            .retryOnConnectionFailure(false)
             .eventListener(timer)
             .build()
         val request = Request.Builder().url(url).head().header("User-Agent", "pingtray-android").build()
@@ -63,8 +84,6 @@ object HttpProbe {
             client.newCall(request).execute().use { r: Response -> timer.phases() to r.code }
         } catch (e: Exception) {
             null
-        } finally {
-            client.dispatcher.executorService.shutdown()
         }
     }
 }

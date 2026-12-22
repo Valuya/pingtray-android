@@ -31,5 +31,23 @@ shows the address and asks before it sends anything.
 
 ```bash
 ./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 ```
+
+The `play` flavour is the one for Google Play: it cannot start by itself
+after a restart of the phone, a notification asks to resume instead.
+
+## Battery
+
+With "Save battery" (on by default), when the screen is off and the phone is
+not charging: a ping every 10 s and an HTTP probe every minute, all at the
+same moment so that the radio wakes once. After 5 minutes in one place the GPS
+is switched off until the motion sensor reports a move.
+
+## Privacy
+
+[What is recorded and where it goes](PRIVACY.md).
+
+## Licence
+
+[MIT](LICENSE)

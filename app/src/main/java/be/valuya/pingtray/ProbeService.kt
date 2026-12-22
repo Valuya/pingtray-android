@@ -9,17 +9,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Looper
 import android.util.Base64
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -36,8 +35,8 @@ import java.util.concurrent.TimeUnit
  * permanent notification with the current latency and a mini graph.
  */
 class ProbeService : LifecycleService() {
-    private val locationListener = LocationListener { onLocation(it) }
-    private var lastFixTs = 0L
+    private lateinit var conditions: Conditions
+    private var positions: Positions? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -56,7 +55,10 @@ class ProbeService : LifecycleService() {
             return
         }
         nm.cancel(BootReceiver.NOTIFICATION)
-        startLocation()
+        conditions = Conditions(this).also { it.start() }
+        positions = Positions(this) { fix ->
+            lifecycleScope.launch(Dispatchers.IO) { app.db.insertFix(fix) }
+        }.also { it.start() }
         val settings = app.settings
         for (t in settings.targets) {
             lifecycleScope.launch(Dispatchers.IO) { pingLoop(t) }
@@ -65,12 +67,15 @@ class ProbeService : LifecycleService() {
         lifecycleScope.launch(Dispatchers.IO) { uploadLoop() }
         lifecycleScope.launch(Dispatchers.IO) { notificationLoop() }
         lifecycleScope.launch(Dispatchers.IO) {
-            app.db.purgeBefore(System.currentTimeMillis() - 180L * 86_400_000)
+            app.db.purgeBefore(System.currentTimeMillis() - 180L * 86_400_000, keepUnsent = settings.laptopUrl.isNotBlank())
         }
     }
 
     override fun onDestroy() {
-        getSystemService(LocationManager::class.java).removeUpdates(locationListener)
+        positions?.let {
+            it.stop()
+            conditions.stop()
+        }
         super.onDestroy()
     }
 
@@ -87,7 +92,7 @@ class ProbeService : LifecycleService() {
             }
             val rtt = addr?.let { Icmp.ping(it, minOf(s.timeoutMs, (period * 0.9).toInt())) }
             app.db.insertSample(t.name, "ping", tick, rtt)
-            delay(maxOf(0, period - (System.currentTimeMillis() - tick)))
+            conditions.awaitTick(period, Pace.SLOW_PING_MS)
         }
     }
 
@@ -99,37 +104,14 @@ class ProbeService : LifecycleService() {
             val result = HttpProbe.probe(t.http!!, minOf(s.httpTimeoutMs, (period * 0.9).toInt()))
             app.db.insertSample(t.name, "http", tick, result?.first?.total?.let { (it * 1000).toLong() })
             result?.let { (p, status) -> app.db.insertHttp(t.name, tick, p, status) }
-            delay(maxOf(0, period - (System.currentTimeMillis() - tick)))
+            conditions.awaitTick(period, Pace.SLOW_HTTP_MS)
         }
-    }
-
-    private fun startLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        val lm = getSystemService(LocationManager::class.java)
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-            if (lm.isProviderEnabled(provider)) {
-                lm.requestLocationUpdates(provider, 3_000L, 0f, locationListener, Looper.getMainLooper())
-            }
-        }
-    }
-
-    private fun onLocation(l: Location) {
-        // one fix every 3 s at most; GPS wins over network when both report
-        if (l.time - lastFixTs < 3_000) return
-        if (l.provider == LocationManager.NETWORK_PROVIDER && System.currentTimeMillis() - lastFixTs < 15_000) return
-        lastFixTs = l.time
-        val fix = Fix(
-            l.time, l.latitude, l.longitude,
-            if (l.hasAccuracy()) l.accuracy else null,
-            if (l.hasAltitude()) l.altitude else null,
-            if (l.hasSpeed()) l.speed else null,
-        )
-        lifecycleScope.launch(Dispatchers.IO) { app.db.insertFix(fix) }
     }
 
     /** Positions to pingtray on the laptop, in OwnTracks' format; queued while unreachable. */
     private suspend fun uploadLoop() {
         val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+        var failures = 0
         while (lifecycleScope.isActive) {
             val s = app.settings
             if (s.laptopUrl.isNotBlank()) {
@@ -162,11 +144,19 @@ class ProbeService : LifecycleService() {
                     }
                     if (ok) {
                         app.db.markSent(batch.last().ts)
+                        failures = 0
                         continue
                     }
+                    failures++
                 }
             }
-            delay(30_000)
+            // sooner when the screen comes on or on another network: the laptop may be there
+            val network = conditions.network.value
+            val full = conditions.full.value
+            val woken = withTimeoutOrNull(Pace.uploadDelay(failures, full)) {
+                combine(conditions.network, conditions.full) { n, f -> n != network || (f && !full) }.first { it }
+            }
+            if (woken != null) failures = 0
         }
     }
 
@@ -174,6 +164,8 @@ class ProbeService : LifecycleService() {
         val nm = getSystemService(NotificationManager::class.java)
         var last: String? = null
         while (lifecycleScope.isActive) {
+            // nobody looks at it with the screen off
+            conditions.screenOn.first { it }
             val status = Status.compute(this)
             // only when something visible changed
             if (status.signature != last) {

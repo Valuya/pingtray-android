@@ -49,13 +49,17 @@ class Settings(context: Context) {
         get() = prefs.getString("reference", null)
         set(v) = prefs.edit().putString("reference", v).apply()
 
+    /** Rarer probes with the screen off, GPS off while the phone stays in one place. */
+    var saveBattery: Boolean
+        get() = prefs.getBoolean("saveBattery", true)
+        set(v) = prefs.edit().putBoolean("saveBattery", v).apply()
+
     var running: Boolean
         get() = prefs.getBoolean("running", true)
         set(v) = prefs.edit().putBoolean("running", v).apply()
 
     companion object {
         val DEFAULT_TARGETS = listOf(
-            Target("UCLouvain", "130.104.1.1", "https://uclouvain.be/"),
             Target("Google DNS", "8.8.8.8", "https://www.google.com/generate_204"),
             Target("Cloudflare", "1.1.1.1", "https://cp.cloudflare.com/generate_204"),
         )

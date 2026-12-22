@@ -13,8 +13,8 @@ android {
         applicationId = "be.valuya.pingtray"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     // release builds are signed when the key is given (CI secrets, or your own)
@@ -35,6 +35,14 @@ android {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
         }
+    }
+
+    // "play" goes to Google Play, without the background location permission it
+    // restricts: after a restart of the phone, a notification asks to resume
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") { dimension = "store"; isDefault = true }
+        create("play") { dimension = "store" }
     }
 
     compileOptions {

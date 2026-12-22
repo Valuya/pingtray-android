@@ -19,9 +19,10 @@ jobs:
           PINGTRAY_KEYSTORE: ${{ runner.temp }}/pingtray.keystore
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$PINGTRAY_KEYSTORE"
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          mv app/build/outputs/apk/release/app-release.apk "pingtray-android-${GITHUB_REF_NAME}.apk"
+          ./gradlew --no-daemon testGithubDebugUnitTest assembleGithubRelease bundlePlayRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/github/release/app-github-release.apk
+          mv app/build/outputs/apk/github/release/app-github-release.apk "pingtray-android-${GITHUB_REF_NAME}.apk"
+          jarsigner -verify app/build/outputs/bundle/playRelease/app-play-release.aab | grep -q "jar verified"
           sha256sum *.apk > SHA256SUMS
       - name: Draft release
         env: { GH_TOKEN: "${{ github.token }}" }

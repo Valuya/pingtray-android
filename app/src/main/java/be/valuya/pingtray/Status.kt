@@ -8,7 +8,10 @@ import android.graphics.RectF
 import androidx.compose.ui.graphics.toArgb
 
 /** What the notification shows: the reference destination, now and over 5 minutes. */
-class Status(val title: String, val text: String, val graph: Bitmap?, val signature: String) {
+class Status(val title: String, val text: String, private val picture: (() -> Bitmap)?, val signature: String) {
+    /** Drawn only when asked for: most of the time nothing visible changed. */
+    val graph: Bitmap? by lazy { picture?.invoke() }
+
     companion object {
         private const val COLUMNS = 20
         private const val COLUMN_MS = 15_000L
@@ -25,7 +28,7 @@ class Status(val title: String, val text: String, val graph: Bitmap?, val signat
             val samples = db.samples(ref.name, "ping", start, end)
             val buckets = bucketize(samples, COLUMN_MS).associateBy { it.ts }
             val columns = (0 until COLUMNS).map { buckets[start + it * COLUMN_MS] }
-            val recent = samples.filter { it.first >= now - 6_000 }
+            val recent = samples.takeLast(3).filter { it.first >= now - 30_000 }
             val replies = recent.mapNotNull { it.second }.sorted()
             val current = if (replies.isNotEmpty()) percentile(replies, 0.5) else null
             val lost5 = samples.count { it.second == null }
@@ -41,8 +44,7 @@ class Status(val title: String, val text: String, val graph: Bitmap?, val signat
                 httpLast?.let { (_, ms) -> add(if (ms == null) "HTTP failed" else "HTTP ${fmtMs(ms)}") }
                 if (s.laptopUrl.isNotBlank()) add("${db.unsentCount()} positions to send")
             }.joinToString(" · ")
-            val graph = render(columns, s)
-            return Status(title, text, graph, title + text + columns.joinToString { "${it?.median?.toInt()}/${it?.lost}" })
+            return Status(title, text, { render(columns, s) }, title + text + columns.joinToString { "${it?.median?.toInt()}/${it?.lost}" })
         }
 
         /** SmokePing-style mini graph: spread as grey smoke, median coloured by loss. */

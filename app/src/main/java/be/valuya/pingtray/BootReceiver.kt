@@ -24,6 +24,11 @@ class BootReceiver : BroadcastReceiver() {
         private const val CHANNEL = "resume"
         const val NOTIFICATION = 2
 
+        /** Not in the Google Play build, see app/build.gradle.kts. */
+        fun canAskToStartAlone(context: Context) =
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION in context.packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+
         fun canStartAlone(context: Context) =
             context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -37,7 +42,7 @@ class BootReceiver : BroadcastReceiver() {
                 Notification.Builder(context, CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle("pingtray is not measuring")
-                    .setContentText("Tap to resume. Settings can make it start with the phone.")
+                    .setContentText("Tap to resume the measurements.")
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build(),

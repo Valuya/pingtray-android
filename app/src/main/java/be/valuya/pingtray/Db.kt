@@ -13,7 +13,11 @@ data class Phases(val dns: Double, val connect: Double, val tls: Double, val wai
 }
 
 /** Everything measured, in one SQLite file. */
-class Db(context: Context) : SQLiteOpenHelper(context, "pingtray.db", null, 1) {
+class Db(context: Context) : SQLiteOpenHelper(
+    context, "pingtray.db", 1,
+    // no wait for the flash at every sample; a crash of the phone may lose the last seconds
+    SQLiteDatabase.OpenParams.Builder().setSynchronousMode("NORMAL").build(),
+) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -127,9 +131,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "pingtray.db", null, 1) {
             "SELECT text FROM note GROUP BY text ORDER BY COUNT(*) DESC, MAX(ts) DESC LIMIT $limit", null
         ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
 
-    fun purgeBefore(ts: Long) {
+    /** [keepUnsent]: positions still waiting for the laptop. */
+    fun purgeBefore(ts: Long, keepUnsent: Boolean) {
         writableDatabase.execSQL("DELETE FROM sample WHERE ts < ?", arrayOf(ts))
         writableDatabase.execSQL("DELETE FROM http_detail WHERE ts < ?", arrayOf(ts))
-        writableDatabase.execSQL("DELETE FROM fix WHERE ts < ? AND sent = 1", arrayOf(ts))
+        writableDatabase.execSQL("DELETE FROM fix WHERE ts < ?" + if (keepUnsent) " AND sent = 1" else "", arrayOf(ts))
     }
 }

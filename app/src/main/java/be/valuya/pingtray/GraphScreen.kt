@@ -57,6 +57,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -94,14 +97,19 @@ fun GraphScreen() {
     var inspect by remember { mutableStateOf<Long?>(null) }
     var data by remember { mutableStateOf<GraphData?>(null) }
 
-    LaunchedEffect(spanSecs, end, live) {
-        while (true) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // not keyed on a live end: changing it here would restart this at once, without the pause
+    LaunchedEffect(spanSecs, live, if (live) 0L else end) {
+        // stops while the app is not on screen
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
             if (live) end = System.currentTimeMillis()
             val to = end
             val from = to - spanSecs * 1000
             data = withContext(Dispatchers.IO) { load(context, from, to, spanSecs) }
             if (!live) break
             delay(3_000)
+            }
         }
     }
     fun select(key: String) {

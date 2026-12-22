@@ -2,9 +2,12 @@ package be.valuya.pingtray
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
@@ -37,6 +40,8 @@ private data class LaptopLink(val url: String, val token: String)
 class MainActivity : ComponentActivity() {
     private var pendingLink by mutableStateOf<LaptopLink?>(null)
 
+    private var explaining by mutableStateOf(false)
+
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (app.settings.running) ProbeService.start(this)
     }
@@ -45,16 +50,46 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // not again when the screen turns
         if (savedInstanceState == null) handle(intent)
-        permissions.launch(arrayOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ))
-        enableEdgeToEdge()
+        val located = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (located) askPermissions() else explaining = true
+        // the app is always dark: light icons in the system bars, whatever the phone's theme
+        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         setContent {
             PingtrayApp()
             pendingLink?.let { link -> PingtrayTheme { ConfirmLink(link) } }
+            if (explaining) PingtrayTheme { ExplainLocation() }
         }
+    }
+
+    private fun askPermissions() = permissions.launch(arrayOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ))
+
+    /** What is recorded and where it goes, before Android asks. */
+    @Composable
+    private fun ExplainLocation() {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Your location") },
+            text = {
+                Text(
+                    "pingtray collects location data to show where your connection was good or bad on a map, " +
+                        "even when the app is closed or not in use.\n\n" +
+                        "It stays on this phone. It is sent only to your own computer, and only if you set that up. " +
+                        "A notification is shown the whole time, and Settings can stop it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    explaining = false
+                    askPermissions()
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { explaining = false }) { Text("Not now") } },
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
