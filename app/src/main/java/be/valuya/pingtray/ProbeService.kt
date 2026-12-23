@@ -56,8 +56,11 @@ class ProbeService : LifecycleService() {
         }
         nm.cancel(BootReceiver.NOTIFICATION)
         conditions = Conditions(this).also { it.start() }
-        positions = Positions(this) { fix ->
-            lifecycleScope.launch(Dispatchers.IO) { app.db.insertFix(fix) }
+        positions = Positions(this) { fix, now ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                app.db.insertFix(fix)
+                if (now) conditions.sendNow.value++
+            }
         }.also { it.start() }
         val settings = app.settings
         for (t in settings.targets) {
@@ -115,6 +118,7 @@ class ProbeService : LifecycleService() {
         var failures = 0
         while (lifecycleScope.isActive) {
             val s = app.settings
+            val sendAsked = conditions.sendNow.value
             if (s.laptopUrl.isNotBlank()) {
                 val batch = app.db.unsentFixes(500)
                 if (batch.isNotEmpty()) {
@@ -163,10 +167,12 @@ class ProbeService : LifecycleService() {
             // sooner when the screen comes on or on another network: the laptop may be there
             val network = conditions.network.value
             val full = conditions.full.value
-            val woken = withTimeoutOrNull(Pace.uploadDelay(failures, full)) {
-                combine(conditions.network, conditions.full) { n, f -> n != network || (f && !full) }.first { it }
+            withTimeoutOrNull(Pace.uploadDelay(failures, full)) {
+                combine(conditions.network, conditions.full, conditions.sendNow) { n, f, asked ->
+                    n != network || (f && !full) || asked != sendAsked
+                }.first { it }
             }
-            if (woken != null) failures = 0
+            if (conditions.network.value != network || (conditions.full.value && !full)) failures = 0
         }
     }
 

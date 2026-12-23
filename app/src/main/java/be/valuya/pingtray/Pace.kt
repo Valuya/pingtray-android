@@ -11,6 +11,8 @@ object Pace {
     const val UPLOAD_MS = 30_000L
     const val SLOW_UPLOAD_MS = 120_000L
     const val MAX_RETRY_MS = 600_000L
+    /** At rest, the same position again this often: proof that the phone is still there. */
+    const val HEARTBEAT_MS = 300_000L
 
     fun full(saveBattery: Boolean, screenOn: Boolean, charging: Boolean) = !saveBattery || screenOn || charging
 
@@ -29,7 +31,9 @@ object Pace {
 
 /** Decides from the positions themselves whether the phone is staying in one place. */
 class Stillness(private val stillAfterMs: Long = 300_000L) {
-    private var anchor: Fix? = null
+    /** Where it stays: the most precise position of that place. */
+    var anchor: Fix? = null
+        private set
     private var lastMove = 0L
 
     fun reset(now: Long) {
@@ -56,4 +60,8 @@ class Stillness(private val stillAfterMs: Long = 300_000L) {
     }
 
     fun still(now: Long) = now - lastMove >= stillAfterMs
+
+    /** The place again, as a position of now; null when a real one was just recorded or none is known. */
+    fun heartbeat(now: Long, lastRecorded: Long): Fix? =
+        anchor?.takeIf { now - lastRecorded >= Pace.HEARTBEAT_MS * 9 / 10 }?.copy(ts = now, speed = null)
 }

@@ -44,7 +44,9 @@ after a restart of the phone, a notification asks to resume instead.
 With "Save battery" (on by default), when the screen is off and the phone is
 not charging: a ping every 10 s and an HTTP probe every minute, all at the
 same moment so that the radio wakes once. After 5 minutes in one place the GPS
-is switched off until the motion sensor reports a move.
+is switched off until the motion sensor reports a move; meanwhile the known
+position is sent again about every 5 minutes, so that the computer knows it
+still holds.
 
 ## Privacy
 

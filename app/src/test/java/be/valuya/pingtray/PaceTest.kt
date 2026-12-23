@@ -45,6 +45,17 @@ class PaceTest {
         assertTrue(s.still(300_000))
     }
 
+    @Test fun atRestTheBestPositionIsRepeated() {
+        val s = Stillness(300_000)
+        s.reset(0)
+        assertEquals(null, s.heartbeat(600_000, 0))
+        s.moved(at(0.0, 100f), 1_000, metres)
+        s.moved(at(10.0, 8f), 2_000, metres)
+        s.moved(at(30.0, 300f), 3_000, metres)
+        assertEquals(null, s.heartbeat(200_000, 3_000))
+        assertEquals(at(10.0, 8f).copy(ts = 303_000), s.heartbeat(303_000, 3_000))
+    }
+
     @Test fun walkingAwayIsAMove() {
         val s = Stillness(300_000)
         s.reset(0)

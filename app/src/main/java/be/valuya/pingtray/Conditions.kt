@@ -18,6 +18,8 @@ class Conditions(private val context: Context) {
     val full = MutableStateFlow(true)
     /** Counts the networks joined: a new one may reach the laptop. */
     val network = MutableStateFlow(0)
+    /** Counts the positions to send without waiting for the next round. */
+    val sendNow = MutableStateFlow(0)
     private var charging = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0).let { it != null && it != 0 }
 
