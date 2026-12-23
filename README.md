@@ -25,7 +25,9 @@ Install the APK of the [latest release](https://github.com/Valuya/pingtray-andro
 (Android 10 or later), allow location (precise) and notifications. To send positions to
 pingtray on the laptop, scan the "set up pingtray for Android" QR code in
 pingtray's settings (Phone positions) with the phone's camera. The app
-shows the address and asks before it sends anything.
+shows the address and asks before it sends anything. Positions are always
+encrypted, and only that computer can receive them; this needs pingtray 0.2 or
+later on the laptop. After an update from 0.2, scan the code once again.
 
 ## Build
 

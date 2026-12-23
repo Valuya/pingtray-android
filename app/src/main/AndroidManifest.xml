@@ -29,7 +29,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- pingtray://config?url=…&token=… : set up from the laptop's QR code -->
+            <!-- pingtray://config?url=…&token=…&cert=… : set up from the laptop's QR code -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

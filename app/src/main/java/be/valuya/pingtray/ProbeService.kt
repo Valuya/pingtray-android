@@ -10,6 +10,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -19,15 +22,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
-import java.util.concurrent.TimeUnit
 
 /**
  * Measures in the background: pings and HTTP probes to each destination,
@@ -110,7 +110,8 @@ class ProbeService : LifecycleService() {
 
     /** Positions to pingtray on the laptop, in OwnTracks' format; queued while unreachable. */
     private suspend fun uploadLoop() {
-        val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+        var laptop: LaptopTls? = null
+        var laptopFor: Pair<String, String?>? = null
         var failures = 0
         while (lifecycleScope.isActive) {
             val s = app.settings
@@ -124,22 +125,31 @@ class ProbeService : LifecycleService() {
                             f.speed?.let { put("vel", it * 3.6) }
                         }
                     }).toString()
+                    val address = s.laptopUrl to s.laptopFingerprint
+                    if (address != laptopFor) {
+                        laptop = LaptopTls.of(address.first, address.second)
+                        laptopFor = address
+                    }
                     val auth = Base64.encodeToString("pingtray:${s.laptopToken}".toByteArray(), Base64.NO_WRAP)
-                    val url = s.laptopUrl.toHttpUrlOrNull()
-                    val status = if (url == null) null else runCatching {
-                        val request = Request.Builder().url(url)
-                            .header("Authorization", "Basic $auth")
-                            .header("User-Agent", "pingtray-android/${BuildConfigLite.VERSION}")
-                            .post(body.toRequestBody("application/json".toMediaType()))
-                            .build()
-                        http.newCall(request).execute().use { it.code }
-                    }.getOrNull()
+                    val answer = laptop?.let { to ->
+                        runCatching {
+                            val request = Request.Builder().url(to.url)
+                                .header("Authorization", "Basic $auth")
+                                .header("User-Agent", "pingtray-android/${BuildConfig.VERSION_NAME}")
+                                .post(body.toRequestBody("application/json".toMediaType()))
+                                .build()
+                            to.client.newCall(request).execute().use { it.code }
+                        }
+                    }
+                    val status = answer?.getOrNull()
                     val ok = status in 200..299
                     lastUpload = when {
-                        url == null -> "laptop URL not valid"
-                        ok -> "Sent ${batch.size}"
+                        answer == null && s.laptopFingerprint == null -> "Nothing is sent before it can be encrypted: scan the QR code of pingtray 0.2 or later"
+                        answer == null -> "laptop URL not valid"
+                        ok -> "Sent ${batch.size}, encrypted"
                         status == 401 -> "Token refused: scan the QR code again"
                         status != null -> "laptop answered with error $status"
+                        LaptopTls.isStranger(answer.exceptionOrNull()) -> "Another device answered at this address, nothing was sent. If you reinstalled pingtray, scan the QR code again"
                         else -> "laptop not reachable"
                     }
                     if (ok) {
@@ -197,7 +207,9 @@ class ProbeService : LifecycleService() {
     companion object {
         const val CHANNEL = "status"
         const val NOTIFICATION = 1
-        @Volatile var lastUpload: String? = null
+        /** How the last upload went; shown in the settings. */
+        var lastUpload by mutableStateOf<String?>(null)
+            private set
 
         fun start(context: Context) {
             // Android kills an app whose location service starts without that permission

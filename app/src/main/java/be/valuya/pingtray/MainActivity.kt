@@ -35,7 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 /** Where a scanned QR code (or any link) wants the positions sent: nothing changes until the user agrees. */
-private data class LaptopLink(val url: String, val token: String)
+private data class LaptopLink(val url: String, val token: String, val fingerprint: String)
 
 class MainActivity : ComponentActivity() {
     private var pendingLink by mutableStateOf<LaptopLink?>(null)
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** pingtray://config?url=…&token=…, from the QR code in pingtray's settings on the laptop. */
+    /** pingtray://config?url=…&token=…&cert=…, from the QR code in pingtray's settings on the laptop. */
     private fun handle(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "pingtray" || uri.host != "config") return
@@ -106,7 +106,12 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "This link has no laptop address", Toast.LENGTH_LONG).show()
             return
         }
-        pendingLink = LaptopLink(url, uri.getQueryParameter("token").orEmpty())
+        val fingerprint = parseFingerprint(uri.getQueryParameter("cert"))
+        if (fingerprint == null) {
+            Toast.makeText(this, "Update pingtray on the computer first (0.2 or later)", Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingLink = LaptopLink(completeLaptopUrl(url), uri.getQueryParameter("token").orEmpty(), fingerprint)
     }
 
     /** Any web page can open such a link, and it decides who gets the phone's positions: always ask. */
@@ -117,7 +122,7 @@ class MainActivity : ComponentActivity() {
             title = { Text("Send this phone's positions?") },
             text = {
                 Text(
-                    "They will be sent continuously to:\n\n${link.url}\n\n" +
+                    "They will be sent continuously, encrypted, to:\n\n${link.url}\n\n" +
                         "Only accept if you just scanned the QR code shown by pingtray on your own computer."
                 )
             },
@@ -125,6 +130,7 @@ class MainActivity : ComponentActivity() {
                 TextButton(onClick = {
                     app.settings.laptopUrl = link.url
                     app.settings.laptopToken = link.token
+                    app.settings.laptopFingerprint = link.fingerprint
                     pendingLink = null
                 }) { Text("Send") }
             },

@@ -14,14 +14,10 @@ class App : Application() {
         settings = Settings(this)
         // osmdroid: tile cache in the app's own storage, a proper user agent
         val osm = org.osmdroid.config.Configuration.getInstance()
-        osm.userAgentValue = "pingtray-android/${BuildConfigLite.VERSION}"
+        osm.userAgentValue = "pingtray-android/${BuildConfig.VERSION_NAME}"
         osm.osmdroidBasePath = filesDir.resolve("osmdroid")
         osm.osmdroidTileCache = cacheDir.resolve("tiles")
     }
-}
-
-object BuildConfigLite {
-    const val VERSION = "0.2.0"
 }
 
 val android.content.Context.app: App get() = applicationContext as App

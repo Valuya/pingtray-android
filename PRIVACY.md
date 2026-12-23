@@ -1,6 +1,6 @@
 # pingtray for Android: privacy policy
 
-Last updated: 22 December 2026. Published by Valuya SRL, Belgium.
+Last updated: 23 December 2026. Published by Valuya SRL, Belgium.
 
 pingtray has no account, no advertising, no analytics and no server of ours.
 We receive nothing from the app.
@@ -23,9 +23,11 @@ settings, deletes everything.
 
 - **Positions, to your own computer, only if you set it up** by scanning the
   code shown by pingtray on that computer and confirming. The address is yours.
-  With a plain `http://` address, which is the default, the positions are not
-  encrypted on the way: use it on a network you trust, or put `https://` in
-  front of it.
+  They are encrypted on the way, and the app accepts only the certificate of
+  the computer whose code you scanned (or, for an address you typed with
+  `https://`, a certificate valid on the web). They are never sent
+  unencrypted. Versions before 0.3 did not encrypt them unless the address
+  started with `https://`.
 - **Pings and small web requests to the destinations in the settings** (at
   first Google and Cloudflare). They carry no personal data, but like any
   request they show your IP address to that service.

@@ -44,6 +44,11 @@ class Settings(context: Context) {
         get() = prefs.getString("laptopToken", "") ?: ""
         set(v) = prefs.edit().putString("laptopToken", v.trim()).apply()
 
+    /** SHA-256 of the laptop's certificate, from the QR code. */
+    var laptopFingerprint: String?
+        get() = prefs.getString("laptopFingerprint", null)
+        set(v) = prefs.edit().putString("laptopFingerprint", v).apply()
+
     /** The series drawn in full: "name|ping" or "name|http". */
     var reference: String?
         get() = prefs.getString("reference", null)
@@ -75,18 +80,20 @@ class Settings(context: Context) {
 }
 
 /**
- * A full endpoint URL from what was typed: "pingtray.example.com" becomes
- * "http://pingtray.example.com:18765/pub" (pingtray's default port and path).
+ * A full address from what was typed: "pingtray.example.com" becomes
+ * "pingtray.example.com:18765/pub" (pingtray's default port and path).
+ * "http://" goes away, as positions are always encrypted; "https://" stays,
+ * for a server with a certificate of its own.
  */
 fun completeLaptopUrl(typed: String): String {
-    var u = typed.trim()
-    if (u.isEmpty()) return u
-    if (!u.contains("://")) u = "http://$u"
-    val afterScheme = u.substringAfter("://")
+    val address = typed.trim()
+    if (address.isEmpty()) return address
+    val afterScheme = address.substringAfter("://")
     val hostPort = afterScheme.substringBefore('/')
     val path = afterScheme.substring(hostPort.length)
     // a port: "host:1234", or "[v6]:1234"
     val hasPort = hostPort.substringAfterLast(']').contains(':')
     val withPort = if (hasPort) hostPort else "$hostPort:18765"
-    return u.substringBefore("://") + "://" + withPort + path.ifEmpty { "/pub" }
+    val scheme = if (address.startsWith("https://", ignoreCase = true)) "https://" else ""
+    return scheme + withPort + path.ifEmpty { "/pub" }
 }

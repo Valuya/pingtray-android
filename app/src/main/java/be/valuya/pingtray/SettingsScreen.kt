@@ -105,14 +105,14 @@ fun SettingsScreen() {
         Group {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Positions are sent to pingtray on the laptop, and queued while it is out of reach. " +
-                        "Easiest: scan the \"set up pingtray for Android\" QR code in pingtray's settings.",
+                    "Positions are sent encrypted to pingtray on the laptop, and queued while it is out of reach. " +
+                        "Scan the \"set up pingtray for Android\" QR code in pingtray's settings.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(laptopUrl, { laptopUrl = it }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("pingtray.example.com (port 18765 and /pub added)") }, singleLine = true, shape = field)
+                OutlinedTextField(laptopUrl, { laptopUrl = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, placeholder = { Text("pingtray.example.com (port 18765 and /pub added)") }, singleLine = true, shape = field)
                 Text(
-                    if (s.laptopToken.isBlank()) "No token yet: scan the QR code." else "Token set. ${ProbeService.lastUpload ?: ""}",
+                    if (s.laptopToken.isBlank()) "Not set up yet: scan the QR code." else "Set up. ${ProbeService.lastUpload ?: ""}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
