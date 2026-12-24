@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     app.settings.laptopUrl = link.url
                     app.settings.laptopToken = link.token
                     app.settings.laptopFingerprint = link.fingerprint
+                    ProbeService.paired.value++
                     pendingLink = null
                 }) { Text("Send") }
             },

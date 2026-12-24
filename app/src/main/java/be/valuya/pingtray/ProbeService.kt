@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -116,11 +117,15 @@ class ProbeService : LifecycleService() {
         var laptop: LaptopTls? = null
         var laptopFor: Pair<String, String?>? = null
         var failures = 0
+        var greeted = paired.value
         while (lifecycleScope.isActive) {
             val s = app.settings
             val sendAsked = conditions.sendNow.value
+            val pairing = paired.value
+            if (pairing != greeted) failures = 0
             if (s.laptopUrl.isNotBlank()) {
-                val batch = app.db.unsentFixes(500)
+                // just set up: send something even if nothing is new, the computer waits for it
+                val batch = app.db.unsentFixes(500).ifEmpty { if (pairing != greeted) listOfNotNull(app.db.lastFix()) else emptyList() }
                 if (batch.isNotEmpty()) {
                     val body = JSONArray(batch.map { f ->
                         JSONObject().put("_type", "location").put("tst", f.ts / 1000).put("lat", f.lat).put("lon", f.lon).apply {
@@ -159,6 +164,7 @@ class ProbeService : LifecycleService() {
                     if (ok) {
                         app.db.markSent(batch.last().ts)
                         failures = 0
+                        greeted = pairing
                         continue
                     }
                     failures++
@@ -168,8 +174,8 @@ class ProbeService : LifecycleService() {
             val network = conditions.network.value
             val full = conditions.full.value
             withTimeoutOrNull(Pace.uploadDelay(failures, full)) {
-                combine(conditions.network, conditions.full, conditions.sendNow) { n, f, asked ->
-                    n != network || (f && !full) || asked != sendAsked
+                combine(conditions.network, conditions.full, conditions.sendNow, paired) { n, f, asked, p ->
+                    n != network || (f && !full) || asked != sendAsked || p != pairing
                 }.first { it }
             }
             if (conditions.network.value != network || (conditions.full.value && !full)) failures = 0
@@ -216,6 +222,9 @@ class ProbeService : LifecycleService() {
         /** How the last upload went; shown in the settings. */
         var lastUpload by mutableStateOf<String?>(null)
             private set
+
+        /** Counts the computers accepted from a QR code: each one gets a position at once. */
+        val paired = MutableStateFlow(0)
 
         fun start(context: Context) {
             // Android kills an app whose location service starts without that permission

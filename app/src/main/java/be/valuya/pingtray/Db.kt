@@ -97,6 +97,11 @@ class Db(context: Context) : SQLiteOpenHelper(
             "SELECT ts, lat, lon, acc, alt, speed FROM fix WHERE sent = 0 ORDER BY ts LIMIT $limit", null
         ).use { c -> buildList { while (c.moveToNext()) add(c.fix()) } }
 
+    /** Reads one row by the primary key, backwards. */
+    fun lastFix(): Fix? =
+        readableDatabase.rawQuery("SELECT ts, lat, lon, acc, alt, speed FROM fix ORDER BY ts DESC LIMIT 1", null)
+            .use { c -> if (c.moveToFirst()) c.fix() else null }
+
     fun markSent(upTo: Long) {
         writableDatabase.execSQL("UPDATE fix SET sent = 1 WHERE sent = 0 AND ts <= ?", arrayOf(upTo))
     }
