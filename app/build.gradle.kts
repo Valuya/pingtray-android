@@ -13,8 +13,8 @@ android {
         applicationId = "be.valuya.pingtray"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.0"
+        versionCode = 6
+        versionName = "0.3.1"
     }
 
     // release builds are signed when the key is given (CI secrets, or your own)
